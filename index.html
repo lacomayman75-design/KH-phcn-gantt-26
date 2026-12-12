@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kế Hoạch Gantt & In Hồ Sơ PHCN 30GSH</title>
+<script defer src="https://sheetjs.com"></script>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { margin: 0; padding: 14px; background: #f4f7fb; color: #161616; font-size: 13px; }
+  .wrap { max-width: 1350px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #dce3ec; border-radius: 10px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; color: #0043ce; border-bottom: 1px solid #dce3ec; padding-bottom: 6px; display: flex; justify-content: space-between; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
+  label { display: block; font-size: 11px; font-weight: 600; color: #525252; margin-bottom: 3px; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+  .btn { padding: 7px 12px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 12px; color: #fff; }
+  .b-blue { background: #0f62fe; } .b-green { background: #198038; } .b-org { background: #ea580c; } .b-red { background: #da1e28; padding: 4px 8px; } .b-white { background: #fff; color: #0043ce; border: 1px solid #0f62fe; } .b-purp { background: #6929c4; }
+  .opt-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+  .opt-card { border: 2px solid #dce3ec; border-radius: 8px; padding: 8px; cursor: pointer; }
+  .opt-card.active { border-color: #0f62fe; background: #edf5ff; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #dce3ec; padding: 6px 8px; text-align: left; }
+  th { background: #eef3f9; }
+  .gantt-box { overflow-x: auto; border: 1px solid #dce3ec; border-radius: 6px; margin-top: 8px; }
+  .gantt-tbl th, .gantt-tbl td { text-align: center; min-width: 50px; font-size: 11px; padding: 5px 3px; }
+  .gantt-tbl th:first-child, .gantt-tbl td:first-child { position: sticky; left: 0; background: #fff; text-align: left; min-width: 185px; font-weight: 600; z-index: 2; }
+  .c-work { background: #0f62fe; color: #fff; font-weight: 600; } .c-wknd { background: #f1f3f5; color: #888; } .c-hol { background: #ffe3e3; color: #da1e28; font-weight: 600; }
+  @media print {
+    body * { visibility: hidden; }
+    #print-sheet-area, #print-sheet-area * { visibility: visible; }
+    #print-sheet-area { position: absolute; left: 0; top: 0; width: 100%; }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="no-print" style="background:linear-gradient(135deg,#0f62fe,#002d9c); color:#fff; padding:14px 18px; border-radius:10px; display:flex; flex-direction:column; gap:10px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div>
+        <div style="font-size:17px; font-weight:700;">KẾ HOẠCH GANTT PHCN 30GSH & IN HỒ SƠ BỆNH NHÂN</div>
+        <div id="sync-msg" style="font-size:12px; opacity:0.9;">Đồng bộ 2 chiều (.enc/.json / Google Apps Script) với 912 PHCN 30GBSH • Xuất Excel (.xlsx)</div>
+      </div>
+      <div style="display:flex; gap:7px; flex-wrap:wrap;">
+        <input type="file" id="impFile" accept=".enc,.json" hidden onchange="import912(event)">
+        <button class="btn b-white" onclick="document.getElementById('impFile').click()">📥 Nhập Sync 912 (.enc/.json)</button>
+        <button class="btn b-green" onclick="exportFilteredExcel()">📊 Xuất Excel (.xlsx) DS Lọc</button>
+        <button class="btn b-green" style="background:#0d9488;" onclick="export912Enc()">🔐 Xuất Sync (.enc)</button>
+        <button class="btn b-org" onclick="window.print()">🖨️ In Hồ Sơ</button>
+      </div>
+    </div>
+    <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center; background:rgba(255,255,255,0.12); padding:8px 10px; border-radius:7px;">
+      <span style="font-size:12px; font-weight:600;">☁️ Link Google Apps Script (GS):</span>
+      <input type="url" id="gsUrl" placeholder="Dán link Web App GS (https://google.com)" style="flex:1; min-width:240px; padding:5px 8px; border:none; border-radius:5px; font-size:12px;" oninput="saveGsUrl()">
+      <button class="btn b-white" onclick="pullFromGS()">⬇️ Tải từ Cloud GS</button>
+      <button class="btn b-purp" onclick="pushToGS()">⬆️ Đẩy lên Cloud GS</button>
+    </div>
+  </div>
+  <div class="card no-print">
+    <h2><span>1. Bộ Lọc Hồ Sơ Bệnh Nhân (Theo Tên, Ngày, Tuần, Tháng)</span><span style="font-size:11px;color:#525252;">BỘ LỌC</span></h2>
+    <div class="row">
+      <div><label>🔍 Tìm Tên / Mã / Chẩn đoán:</label><input type="text" id="flt-name" placeholder="Nhập tên BN..." oninput="applyFilter()"></div>
+      <div><label>📅 Lọc theo Ngày tập:</label><input type="date" id="flt-date" onchange="applyFilter()"></div>
+      <div><label>🗓️ Lọc theo Tuần:</label><input type="week" id="flt-week" onchange="applyFilter()"></div>
+      <div><label>📆 Lọc theo Tháng:</label><input type="month" id="flt-month" onchange="applyFilter()"></div>
+      <div style="display:flex;align-items:flex-end;"><button class="btn b-white" style="width:100%;" onclick="resetFilter()">Tất cả hồ sơ</button></div>
+    </div>
+    <label style="color:#0043ce;">⚡ Chọn Bệnh nhân đã nạp từ 912 PHCN (<span id="flt-cnt">0</span> hồ sơ khớp bộ lọc):</label>
+    <select id="sel-bn-912" onchange="loadPatient912(this.value)">
+      <option value="">-- Chưa nạp file Sync hoặc nhập mới bên dưới --</option>
+    </select>
+  </div>
+  <div class="grid-2 no-print">
+    <div class="card">
+      <h2><span>2. Thông tin Bệnh nhân & Tùy chỉnh Lịch tập</span><span style="font-size:11px;color:#525252;">THÔNG TIN BN</span></h2>
+      <div class="row">
+        <div><label>Họ tên bệnh nhân *</label><input type="text" id="pName" value="Nguyễn Văn A" oninput="saveGanttState()"></div>
+        <div><label>Mã hồ sơ / Mã BA *</label><input type="text" id="pId" value="BN-2026-089" oninput="saveGanttState()"></div>
+        <div><label>Năm sinh / Giới tính</label><input type="text" id="pAgeSex" value="1975 - Nam" oninput="saveGanttState()"></div>
+      </div>
+      <div class="row">
+        <div><label>Số điện thoại & Địa chỉ</label><input type="text" id="pAddr" value="0909.123.456 - Bình Thạnh, TP.HCM" oninput="saveGanttState()"></div>
+        <div><label>Dạng khuyết tật (912)</label><select id="pDisab" onchange="saveGanttState()"><option value="Vận động">Khuyết tật Vận động</option><option value="Nghe, nói">Khuyết tật Nghe, nói</option><option value="Nhìn">Khuyết tật Nhìn</option><option value="Thần kinh, tâm thần">Thần kinh, tâm thần</option><option value="Trí tuệ">Khuyết tật Trí tuệ</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Chẩn đoán PHCN</label><input type="text" id="pDiag" value="Phục hồi chức năng sau tai biến" oninput="saveGanttState()"></div>
+        <div><label>Ngày bắt đầu liệu trình</label><input type="date" id="startDate" onchange="recalcGantt()"></div>
+        <div><label>Trần phút tối đa / ngày</label><input type="number" id="maxMins" value="90" min="30" max="300" step="15" onchange="recalcGantt()"></div>
+      </div>
+      <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
+        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="skipSat" style="width:auto;" onchange="recalcGantt()"> Nghỉ Thứ 7</label>
+        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="skipSun" checked style="width:auto;" onchange="recalcGantt()"> Nghỉ Chủ Nhật</label>
+        <div style="flex:1;min-width:160px;"><input type="text" id="holidays" placeholder="Ngày nghỉ lễ: 2026-12-25, 2027-01-01" onchange="recalcGantt()"></div>
+      </div>
+      <div><label>Tình trạng lâm sàng & Dặn dò chuyên môn</label><input type="text" id="clinNote" value="Theo dõi huyết áp, nhịp tim trước và sau tập" oninput="saveGanttState()"></div>
+    </div>
+    <div class="card">
+      <h2><span>3. Phương án Tối ưu & Kế hoạch Gantt</span><span style="font-size:11px;color:#525252;">PHƯƠNG ÁN</span></h2>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11px;color:#525252;">Chọn chế độ phân bổ (tự động điều chỉnh lần/ngày):</span>
+        <button class="btn b-white" onclick="autoSuggest()">Tự động đề xuất tối ưu</button>
+      </div>
+      <div class="opt-cards" style="margin-bottom:8px;">
+        <div class="opt-card active" id="opt-bal" onclick="pickOpt('bal', 90)"><b>PA1: Cân bằng (90p)</b><div style="font-size:11px;color:#525252;">1 lần/ngày, bền sức</div></div>
+        <div class="opt-card" id="opt-int" onclick="pickOpt('int', 120)"><b>PA2: Rút ngắn (120p)</b><div style="font-size:11px;color:#525252;">Tăng 2 lần/ngày</div></div>
+        <div class="opt-card" id="opt-gen" onclick="pickOpt('gen', 60)"><b>PA3: Chậm (60p)</b><div style="font-size:11px;color:#525252;">Người cao tuổi, yếu</div></div>
+      </div>
+      <div class="row">
+        <div><label>Chiến lược xếp lịch</label><select id="schedMode" onchange="recalcGantt()"><option value="parallel">Kết hợp đa kỹ thuật mỗi ngày</option><option value="sequential">Cuốn chiếu từng kỹ thuật</option></select></div>
+        <div><label>Chương trình / Dự án Gantt</label><input type="text" id="grName" value="Chương Trình PHCN Cộng Đồng 2026" oninput="saveGanttState()"></div>
+        <div><label>Kinh phí hỗ trợ Gantt (VNĐ)</label><input type="number" id="grMoney" value="3500000" step="100000" oninput="saveGanttState()"></div>
+      </div>
+      <div class="row">
+        <div><label>Hạng mục hỗ trợ Gantt</label><select id="grItem" onchange="saveGanttState()"><option value="Cấp phát dụng cụ trợ giúp (Xe lăn, nạng, nẹp)">Cấp phát dụng cụ trợ giúp (Xe lăn, nạng, nẹp)</option><option value="Hỗ trợ chi phí tập luyện PHCN">Hỗ trợ chi phí tập luyện PHCN</option><option value="Cải tạo tiếp cận nhà ở">Cải tạo tiếp cận nhà ở</option></select></div>
+        <div><label>Trạng thái thực hiện Gantt</label><select id="grStatus" onchange="saveGanttState()"><option value="Đang khảo sát nhu cầu">Đang khảo sát nhu cầu</option><option value="Đã phê duyệt kế hoạch">Đã phê duyệt kế hoạch</option><option value="Đã bàn giao hiện vật / Hoàn thành">Đã bàn giao hiện vật / Hoàn thành</option></select></div>
+      </div>
+      <div><label>Chi tiết hiện vật & Ghi chú kế hoạch Gantt</label><input type="text" id="grNote" value="01 Xe lăn tiêu chuẩn + 01 Gậy 4 chân hợp kim nhôm." oninput="saveGanttState()"></div>
+    </div>
+  </div>
+  <div class="card no-print">
+    <h2><span>4. Danh mục Kỹ thuật PHCN (Gói 30G) & Sơ đồ Gantt Điều trị</span><span style="font-size:11px;color:#525252;">KỸ THUẬT & GANTT</span></h2>
+    <div class="row" style="background:#f8fafc; padding:8px; border-radius:6px; border:1px dashed #cbd5e1;">
+      <div><label>Tên kỹ thuật PHCN</label><input type="text" id="tName" placeholder="VD: Điện xung giảm đau"></div>
+      <div><label>Phút / lần</label><input type="number" id="tDur" value="20" min="5" step="5"></div>
+      <div><label>Số lần chỉ định</label><input type="number" id="tSess" value="10" min="1"></div>
+      <div><label>Lần / ngày</label><input type="number" id="tPerDay" value="1" min="1" max="3"></div>
+      <div style="display:flex;align-items:flex-end;"><button class="btn b-blue" style="width:100%;" onclick="addTech()">+ Thêm Kỹ Thuật</button></div>
+    </div>
+    <div style="overflow-x:auto; margin-bottom:10px;">
+      <table>
+        <thead><tr><th style="width:40px;">STT</th><th>Tên kỹ thuật PHCN</th><th style="width:100px;">Phút/lần</th><th style="width:100px;">Số lần</th><th style="width:90px;">Lần/ngày</th><th style="width:120px;">Tổng phút</th><th style="width:65px;">Xóa</th></tr></thead>
+        <tbody id="techBody"></tbody>
+      </table>
+    </div>
+    <div id="sumBar" style="display:flex; flex-wrap:wrap; gap:16px; background:#edf5ff; padding:8px 12px; border-radius:6px; border-left:4px solid #0f62fe; font-size:12px;"></div>
+    <div class="gantt-box"><table class="gantt-tbl" id="ganttTbl"></table></div>
+  </div>
+  <div class="card no-print">
+    <h2><span>5. Thiết Lập Bài Tập Tại Nhà Cho Bệnh Nhân (Đồng bộ Thư viện 912)</span><span style="font-size:11px;color:#525252;">BÀI TẬP NHÀ</span></h2>
+    <div style="margin-bottom:8px;">
+      <label style="color:#0043ce;">📚 Chọn nhanh bài tập từ Thư viện 912 PHCN:</label>
+      <select id="sel-bt-lib" onchange="pickBtLib(this.value)"><option value="">-- Chọn từ thư viện 912 hoặc tự nhập bên dưới --</option></select>
+    </div>
+    <div class="row" style="background:#f8fafc; padding:8px; border-radius:6px; border:1px dashed #cbd5e1;">
+      <div><label>Tên bài tập tại nhà</label><input type="text" id="btName" placeholder="VD: Tập gập duỗi khớp vai"></div>
+      <div><label>Tần suất / Thời lượng</label><input type="text" id="btFreq" placeholder="VD: 2 lần/ngày (15p/lần)"></div>
+      <div><label>Hướng dẫn & Lưu ý an toàn</label><input type="text" id="btGuide" placeholder="VD: Tập chậm, người nhà hỗ trợ"></div>
+      <div style="display:flex;align-items:flex-end;"><button class="btn b-blue" style="width:100%;" onclick="addHomeBt()">+ Thêm Bài Tập</button></div>
+    </div>
+    <table>
+      <thead><tr><th style="width:45px;">STT</th><th>Tên bài tập tại nhà</th><th style="width:180px;">Tần suất / Thời lượng</th><th>Hướng dẫn & Lưu ý an toàn</th><th style="width:65px;">Xóa</th></tr></thead>
+      <tbody id="btBody"></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #dce3ec; padding-bottom:8px; margin-bottom:10px;">
+      <span style="font-size:15px; font-weight:700; color:#0043ce;">6. Xem Trước & In Hồ Sơ / Bài Tập Tại Nhà Tùy Chỉnh</span>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <label style="display:flex;align-items:center;gap:4px;margin:0;cursor:pointer;background:#eef3f9;padding:5px 8px;border-radius:5px;">
+          <input type="checkbox" id="chk-gantt" checked style="width:auto;" onchange="syncCustomPrint()"> In kèm Sơ đồ Gantt
+        </label>
+        <button class="btn b-white" onclick="setPrintType('all')">In Trọn Bộ</button>
+        <button class="btn b-white" onclick="setPrintType('so')">Chỉ In Thông Tin BN</button>
+        <button class="btn b-white" onclick="setPrintType('bt')">Chỉ In Phiếu BT Nhà</button>
+        <button class="btn b-green" onclick="window.print()">🖨️ IN BẢN NÀY</button>
+      </div>
+    </div>
+    <div id="print-sheet-area" style="padding:8px; line-height:1.5;">
+      <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:10px;">
+        <h2 id="pr-title" style="margin:0; font-size:17px; color:#000; border:none; justify-content:center;">HỒ SƠ THEO DÕI PHCN & PHIẾU BÀI TẬP TẠI NHÀ</h2>
+        <div style="font-size:12px;">Mã BA: <strong id="pr-id">---</strong> | Dạng khuyết tật: <strong id="pr-disab">---</strong></div>
+      </div>
+      <div id="pr-sec-bn" style="margin-bottom:10px;">
+        <div style="background:#eef3f9; font-weight:700; padding:4px 8px; margin-bottom:6px;">I. THÔNG TIN BỆNH NHÂN, LÂM SÀNG & KẾ HOẠCH GANTT</div>
+        <div><strong>Họ và tên:</strong> <span id="pr-name">---</span> &nbsp;|&nbsp; <strong>Năm sinh / Giới tính:</strong> <span id="pr-agesex">---</span> &nbsp;|&nbsp; <strong>Liên hệ:</strong> <span id="pr-addr">---</span></div>
+        <div><strong>Chẩn đoán:</strong> <span id="pr-diag">---</span> &nbsp;|&nbsp; <strong>Dặn dò:</strong> <span id="pr-clin">---</span></div>
+        <div><strong>Kế hoạch Gantt:</strong> <span id="pr-gr-name">---</span> — <span id="pr-gr-item">---</span> (<span id="pr-gr-money">0</span> VNĐ | <span id="pr-gr-status">---</span>) — <span id="pr-gr-note">---</span></div>
+      </div>
+      <div id="pr-sec-bt" style="margin-bottom:10px;">
+        <div style="background:#eef3f9; font-weight:700; padding:4px 8px; margin-bottom:6px;">II. PHIẾU HƯỚNG DẪN BÀI TẬP PHCN TẠI NHÀ</div>
+        <table><thead><tr><th style="width:40px;">STT</th><th>Tên bài tập tại nhà</th><th style="width:160px;">Tần suất / Thời lượng</th><th>Hướng dẫn thực hiện & Lưu ý an toàn</th></tr></thead><tbody id="pr-bt-body"></tbody></table>
+      </div>
+      <div id="pr-sec-gantt">
+        <div style="background:#eef3f9; font-weight:700; padding:4px 8px; margin-bottom:6px;">III. LỊCH TRÌNH PHÂN BỔ KỸ THUẬT (SƠ ĐỒ GANTT)</div>
+        <div id="pr-gantt-summary" style="font-size:12px; margin-bottom:4px;"></div>
+        <div id="pr-gantt-html" class="gantt-box"></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; text-align:center; margin-top:20px;">
+        <div><strong>Bệnh nhân / Người nhà ký nhận</strong><br><i style="font-size:11px;">(Đã nhận phiếu và hiểu rõ bài tập tại nhà)</i></div>
+        <div><strong>Cán bộ PHCN phụ trách</strong><br><i style="font-size:11px;">(Ký và ghi rõ họ tên)</i></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  let db912 = JSON.parse(localStorage.getItem('phcn24_max')) || { records: [], bts: [], ganttPlans: {} };
+  let currentFilteredList = [];
+  const defTechs = [
+    { id: 1, name: "Vận động trị liệu phục hồi chức năng", duration: 30, sessions: 20, perDay: 1 },
+    { id: 2, name: "Điện xung / Điện phân dẫn thuốc", duration: 20, sessions: 20, perDay: 1 },
+    { id: 3, name: "Siêu âm điều trị / Hồng ngoại", duration: 15, sessions: 20, perDay: 1 },
+    { id: 4, name: "Hoạt động trị liệu (ADL)", duration: 25, sessions: 15, perDay: 1 },
+    { id: 5, name: "Xoa bóp bấm huyệt vùng tổn thương", duration: 20, sessions: 15, perDay: 1 }
+  ];
+  let techs = JSON.parse(JSON.stringify(defTechs));
+  let homeBts = [{ id: 1, name: "Tập gập duỗi khớp vai & khuỷu tay bên liệt", freq: "2 lần/ngày (15p/lần)", guide: "Dùng tay lành đỡ tay liệt nâng lên chậm rãi." }];
+  function saveGsUrl() {
+    localStorage.setItem('phcn_gs_url', document.getElementById('gsUrl').value.trim());
+  }
+
+  async function pullFromGS() {
+    const url = document.getElementById('gsUrl').value.trim();
+    if (!url) return alert('Vui lòng nhập đường dẫn Web App Google Apps Script (GS)!');
+    saveGsUrl();
+    const msg = document.getElementById('sync-msg');
+    msg.innerText = '⏳ Đang tải dữ liệu từ Cloud Google Apps Script...';
+    try {
+      const res = await fetch(url, { redirect: 'follow' });
+      const text = await res.text();
+      let raw;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        throw new Error('Link GS không trả về JSON (có thể đang yêu cầu đăng nhập Google hoặc sai URL /exec).');
+      }
+
+      // Hỗ trợ bóc tách nếu dữ liệu bọc trong data / content / json
+      let payload = raw.data || raw.content || raw;
+      if (typeof payload === 'string') payload = JSON.parse(payload);
+
+      // Nếu dữ liệu trên Cloud GS đang ở dạng mã hóa (.enc)
+      if (payload && payload.s && payload.i && payload.c) {
+        const pass = prompt('Dữ liệu trên Cloud GS đang mã hóa. Nhập mật khẩu giải mã:');
+        if (!pass) { msg.innerText = 'Đã hủy tải từ Cloud GS.'; return; }
+        const key = await getKey912(pass, new Uint8Array(payload.s));
+        const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(payload.i) }, key, new Uint8Array(payload.c));
+        payload = JSON.parse(new TextDecoder().decode(buf));
+      }
+
+      // Tự động nhận diện mảng hồ sơ bệnh nhân dù đặt tên biến khác nhau
+      const records = Array.isArray(payload) ? payload : (payload.records || payload.patients || payload.bn || payload.list || []);
+      if (!Array.isArray(records)) throw new Error('Không tìm thấy danh sách hồ sơ bệnh nhân trong dữ liệu GS!');
+
+      db912 = {
+        records,
+        bts: payload.bts || db912.bts || [],
+        ganttPlans: payload.ganttPlans || db912.ganttPlans || {}
+      };
+      localStorage.setItem('phcn24_max', JSON.stringify(db912));
+      fillBtLib(); applyFilter();
+      msg.innerText = `✅ Đồng bộ Cloud GS thành công (${db912.records.length} hồ sơ BN)!`;
+      alert(`Đã tải thành công ${db912.records.length} hồ sơ bệnh nhân từ Cloud GS!`);
+    } catch (err) {
+      msg.innerText = '❌ Lỗi tải từ Cloud GS!';
+      alert('Chi tiết lỗi: ' + err.message);
+    }
+  }
+
+  async function pushToGS() {
+    const url = document.getElementById('gsUrl').value.trim();
+    if (!url) return alert('Vui lòng nhập đường dẫn Web App Google Apps Script (GS)!');
+    saveGsUrl();
+    saveGanttState();
+    const msg = document.getElementById('sync-msg');
+    msg.innerText = '⏳ Đang đẩy dữ liệu kế hoạch Gantt lên Cloud GS...';
+    try {
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(db912)
+      });
+      msg.innerText = `✅ Đã gửi gói đồng bộ (${db912.records.length} hồ sơ) lên Cloud GS!`;
+      alert('Đã đẩy dữ liệu đồng bộ lên Google Apps Script thành công!');
+    } catch (err) {
+      msg.innerText = '❌ Lỗi gửi dữ liệu lên Cloud GS!';
+      alert('Lỗi kết nối khi đẩy dữ liệu lên GS!');
+    }
+  }
+  async function getKey912(pass, salt) {
+    const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function import912(e) {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      let dec = null;
+      if (parsed.s && parsed.i && parsed.c) {
+        const pass = prompt('Nhập mật khẩu giải mã tệp Sync (.enc) của 912 PHCN:');
+        if (!pass) return;
+        const key = await getKey912(pass, new Uint8Array(parsed.s));
+        const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(parsed.i) }, key, new Uint8Array(parsed.c));
+        dec = JSON.parse(new TextDecoder().decode(buf));
+      } else if (parsed.records) dec = parsed;
+      else throw new Error('Invalid');
+
+      db912 = { ganttPlans: {}, ...dec };
+      localStorage.setItem('phcn24_max', JSON.stringify(db912));
+      fillBtLib(); applyFilter();
+      document.getElementById('sync-msg').innerText = `✅ Đã đồng bộ ${db912.records.length} hồ sơ BN từ 912 PHCN 30GBSH!`;
+      alert(`Đồng bộ thành công ${db912.records.length} hồ sơ bệnh nhân!`);
+    } catch { alert('❌ Sai mật khẩu hoặc tệp không đúng chuẩn 912 PHCN!'); }
+    e.target.value = '';
+  }
+  function getWeekBounds(wVal) {
+    if (!wVal) return null;
+    const [y, w] = wVal.split('-W').map(Number);
+    const jan4 = new Date(y, 0, 4), day = jan4.getDay() || 7;
+    const mon = new Date(y, 0, 4 - day + 1 + (w - 1) * 7);
+    const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return { s: iso(mon), e: iso(sun) };
+  }
+
+
+  function applyFilter() {
+    const q = document.getElementById('flt-name').value.trim().toLowerCase();
+    const fDate = document.getElementById('flt-date').value;
+    const fWeek = getWeekBounds(document.getElementById('flt-week').value);
+    const fMonth = document.getElementById('flt-month').value;
+    const cur = document.getElementById('sel-bn-912').value;
+
+    currentFilteredList = (db912.records || []).filter(r => {
+      const mTxt = !q || (r.ten||'').toLowerCase().includes(q) || String(r.code||'').includes(q) || (r.cd||'').toLowerCase().includes(q);
+      const rStart = r.start || '2000-01-01';
+      const dEnd = new Date(rStart + 'T00:00:00'); dEnd.setDate(dEnd.getDate() + Number(r.days||14) + 6);
+      const rEnd = `${dEnd.getFullYear()}-${String(dEnd.getMonth()+1).padStart(2,'0')}-${String(dEnd.getDate()).padStart(2,'0')}`;
+      const mMonth = !fMonth || (rStart <= fMonth + '-31' && rEnd >= fMonth + '-01');
+      return mTxt && (!fDate || (fDate >= rStart && fDate <= rEnd)) && (!fWeek || (rStart <= fWeek.e && rEnd >= fWeek.s)) && mMonth;
+    });
+
+    document.getElementById('flt-cnt').innerText = currentFilteredList.length;
+    document.getElementById('sel-bn-912').innerHTML = `<option value="">-- Chọn bệnh nhân (${currentFilteredList.length} hồ sơ khớp bộ lọc) --</option>` +
+      currentFilteredList.map(r => `<option value="${r.id}">#${r.code} - ${r.ten} (${r.cd}) [BĐ: ${r.start||''}]</option>`).join('');
+    if (cur && currentFilteredList.some(x => String(x.id) === String(cur))) document.getElementById('sel-bn-912').value = cur;
+  }
+
+  function resetFilter() {
+    ['flt-name', 'flt-date', 'flt-week', 'flt-month'].forEach(id => document.getElementById(id).value = '');
+    applyFilter();
+  }
+
+  function fillBtLib() {
+    const bts = db912.bts || [];
+    document.getElementById('sel-bt-lib').innerHTML = `<option value="">-- Chọn từ thư viện 912 (${bts.length} bài) --</option>` +
+      bts.map((b, i) => `<option value="${i}">${b.name || b}</option>`).join('');
+  }
+
+
+  function loadPatient912(id) {
+    const r = (db912.records || []).find(x => String(x.id) === String(id));
+    if (!r) return;
+    document.getElementById('pName').value = r.ten || '';
+    document.getElementById('pId').value = 'BN-' + (r.code || r.id);
+    document.getElementById('pAgeSex').value = `${r.tuoi || ''} - ${r.gt || ''}`;
+    document.getElementById('pAddr').value = r.sdt || '';
+    document.getElementById('pDiag').value = r.cd || '';
+    document.getElementById('clinNote').value = r.note || '';
+    document.getElementById('startDate').value = r.start || new Date().toISOString().split('T')[0];
+
+    const saved = (db912.ganttPlans && db912.ganttPlans[r.id]) || null;
+    if (saved) {
+      document.getElementById('pDisab').value = saved.pDisab || 'Vận động';
+      document.getElementById('maxMins').value = saved.maxMins || 90;
+      document.getElementById('skipSat').checked = !!saved.skipSat;
+      document.getElementById('skipSun').checked = saved.skipSun !== false;
+      document.getElementById('holidays').value = saved.holidays || '';
+      document.getElementById('schedMode').value = saved.schedMode || 'parallel';
+      document.getElementById('grName').value = saved.grName || '';
+      document.getElementById('grMoney').value = saved.grMoney || 0;
+      document.getElementById('grItem').value = saved.grItem || '';
+      document.getElementById('grStatus').value = saved.grStatus || '';
+      document.getElementById('grNote').value = saved.grNote || '';
+      techs = saved.techs ? JSON.parse(JSON.stringify(saved.techs)) : JSON.parse(JSON.stringify(defTechs));
+      homeBts = saved.homeBts ? JSON.parse(JSON.stringify(saved.homeBts)) : [];
+    } else {
+      techs = r.tt ? r.tt.split(',').map((n, i) => ({ id: Date.now()+i, name: n.trim(), duration: 20, sessions: Number(r.days||15), perDay: 1 })) : JSON.parse(JSON.stringify(defTechs));
+      homeBts = r.bt ? r.bt.split(',').map((n, i) => {
+        const lib = (db912.bts || []).find(b => (b.name||b).toLowerCase() === n.trim().toLowerCase());
+        return { id: Date.now()+i, name: n.trim(), freq: '2 lần/ngày (15p)', guide: lib?.tech || 'Tập theo hướng dẫn KTV' };
+      }) : [];
+    }
+    renderTechs(); renderHomeBts(); recalcGantt();
+  }
+
+  function saveGanttState() {
+    const selId = document.getElementById('sel-bn-912').value;
+    if (selId) {
+      db912.ganttPlans = db912.ganttPlans || {};
+      db912.ganttPlans[selId] = {
+        pDisab: document.getElementById('pDisab').value, maxMins: document.getElementById('maxMins').value,
+        skipSat: document.getElementById('skipSat').checked, skipSun: document.getElementById('skipSun').checked,
+        holidays: document.getElementById('holidays').value, schedMode: document.getElementById('schedMode').value,
+        grName: document.getElementById('grName').value, grMoney: document.getElementById('grMoney').value,
+        grItem: document.getElementById('grItem').value, grStatus: document.getElementById('grStatus').value,
+        grNote: document.getElementById('grNote').value, techs, homeBts
+      };
+      const rec = db912.records.find(x => String(x.id) === String(selId));
+      if (rec && homeBts.length) rec.bt = homeBts.map(x => x.name).join(', ');
+      localStorage.setItem('phcn24_max', JSON.stringify(db912));
+    }
+    syncCustomPrint();
+  }
+
+  function pickOpt(k, mins) {
+    document.querySelectorAll('.opt-card').forEach(c => c.classList.remove('active'));
+    document.getElementById('opt-' + k).classList.add('active');
+    document.getElementById('maxMins').value = mins;
+    techs.forEach(t => { t.perDay = (k === 'int' && t.sessions >= 15) ? 2 : 1; });
+    renderTechs(); recalcGantt();
+  }
+
+  function autoSuggest() {
+    const tot = techs.reduce((s, t) => s + t.duration * t.sessions, 0);
+    if (tot > 2100) pickOpt('int', 120); else if (tot < 900) pickOpt('gen', 60); else pickOpt('bal', 90);
+  }
+
+  function renderTechs() {
+    document.getElementById('techBody').innerHTML = techs.map((t, i) => `
+      <tr><td>${i+1}</td><td><input type="text" value="${t.name}" onchange="updTech(${t.id},'name',this.value)"></td>
+      <td><input type="number" value="${t.duration}" min="5" step="5" onchange="updTech(${t.id},'duration',+this.value)"></td>
+      <td><input type="number" value="${t.sessions}" min="1" onchange="updTech(${t.id},'sessions',+this.value)"></td>
+      <td><input type="number" value="${t.perDay}" min="1" max="3" onchange="updTech(${t.id},'perDay',+this.value)"></td>
+      <td><b>${t.duration*t.sessions}p</b></td><td><button class="btn b-red" onclick="delTech(${t.id})">Xóa</button></td></tr>`).join('');
+  }
+
+  function updTech(id, k, v) { const x = techs.find(t => t.id === id); if (x) { x[k] = v; renderTechs(); recalcGantt(); } }
+  function addTech() {
+    const name = document.getElementById('tName').value.trim(); if (!name) return;
+    techs.push({ id: Date.now(), name, duration: +document.getElementById('tDur').value||20, sessions: +document.getElementById('tSess').value||10, perDay: +document.getElementById('tPerDay').value||1 });
+    document.getElementById('tName').value = ''; renderTechs(); recalcGantt();
+  }
+  function delTech(id) { techs = techs.filter(t => t.id !== id); renderTechs(); recalcGantt(); }
+
+  function recalcGantt() {
+    const startStr = document.getElementById('startDate').value; if (!startStr || !techs.length) return;
+    const maxDaily = +document.getElementById('maxMins').value || 90;
+    const skipSat = document.getElementById('skipSat').checked, skipSun = document.getElementById('skipSun').checked;
+    const hols = document.getElementById('holidays').value.split(',').map(s => s.trim()).filter(Boolean);
+    const mode = document.getElementById('schedMode').value;
+    let rem = techs.map(t => ({ ...t, left: t.sessions })), days = [], mat = techs.map(() => []), cur = new Date(startStr+'T00:00:00'), wDays = 0, g = 0;
+
+    while (rem.some(r => r.left > 0) && g < 365) {
+      const iso = `${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}`;
+      const dow = cur.getDay(), type = hols.includes(iso) ? 'hol' : ((skipSat && dow===6)||(skipSun && dow===0) ? 'wknd' : 'work');
+      days.push({ iso, lbl: `${String(cur.getDate()).padStart(2,'0')}/${String(cur.getMonth()+1).padStart(2,'0')}`, dow: ['CN','T2','T3','T4','T5','T6','T7'][dow], type, mins: 0 });
+      let used = 0;
+      for (let i = 0; i < rem.length; i++) {
+        if (type !== 'work' || (mode === 'sequential' && i > 0 && rem.slice(0, i).some(p => p.left > 0))) { mat[i].push(0); continue; }
+        let cnt = 0;
+        while (rem[i].left > 0 && cnt < rem[i].perDay && (used + rem[i].duration) <= maxDaily) { rem[i].left--; cnt++; used += rem[i].duration; }
+        if (cnt === 0 && rem[i].left > 0 && used === 0 && rem[i].duration > maxDaily) { rem[i].left--; cnt = 1; used += rem[i].duration; }
+        mat[i].push(cnt * rem[i].duration);
+      }
+      if (type === 'work') { days[days.length-1].mins = used; if (used > 0) wDays++; }
+      cur.setDate(cur.getDate() + 1); g++;
+    }
+
+    const totM = techs.reduce((s, t) => s + t.duration * t.sessions, 0), endIso = days.length ? days[days.length-1].iso : startStr;
+    const sumHtml = `<div>Tổng thời lượng: <b>${totM}p (${(totM/60).toFixed(1)}h)</b></div><div>Số ngày tập thực tế: <b>${wDays} ngày</b></div><div>Kết thúc dự kiến: <b>${endIso}</b></div>`;
+    document.getElementById('sumBar').innerHTML = sumHtml;
+    document.getElementById('pr-gantt-summary').innerHTML = sumHtml;
+
+    let tbl = `<thead><tr><th>Kỹ thuật / Ngày</th>` + days.map(d => `<th class="${d.type==='hol'?'c-hol':(d.type==='wknd'?'c-wknd':'')}">${d.dow}<br>${d.lbl}</th>`).join('') + `</tr></thead><tbody>`;
+    techs.forEach((t, r) => {
+      tbl += `<tr><td>${t.name} (${t.sessions}l)</td>` + days.map((d, c) => d.type==='hol'?`<td class="c-hol">Lễ</td>`:(d.type==='wknd'?`<td class="c-wknd">Nghỉ</td>`:(mat[r][c]>0?`<td class="c-work">${mat[r][c]}p</td>`:`<td>-</td>`))).join('') + `</tr>`;
+    });
+    tbl += `<tr style="background:#eef3f9;font-weight:700"><td>TỔNG PHÚT</td>` + days.map(d => `<td>${d.type==='work'?d.mins+'p':'0p'}</td>`).join('') + `</tr></tbody>`;
+    document.getElementById('ganttTbl').innerHTML = tbl;
+    document.getElementById('pr-gantt-html').innerHTML = `<table>${tbl}</table>`;
+    saveGanttState();
+  }
+
+  function pickBtLib(idx) {
+    if (idx === '') return;
+    const b = (db912.bts || [])[Number(idx)]; if (!b) return;
+    document.getElementById('btName').value = b.name || b; document.getElementById('btGuide').value = b.tech || ''; document.getElementById('btFreq').value = '2 lần/ngày (15p/lần)';
+  }
+  function addHomeBt() {
+    const name = document.getElementById('btName').value.trim(); if (!name) return;
+    homeBts.push({ id: Date.now(), name, freq: document.getElementById('btFreq').value.trim()||'2 lần/ngày', guide: document.getElementById('btGuide').value.trim()||'Tập chậm, an toàn' });
+    document.getElementById('btName').value = ''; document.getElementById('btFreq').value = ''; document.getElementById('btGuide').value = '';
+    renderHomeBts(); saveGanttState();
+  }
+  function delHomeBt(id) { homeBts = homeBts.filter(x => x.id !== id); renderHomeBts(); saveGanttState(); }
+  function renderHomeBts() {
+    document.getElementById('btBody').innerHTML = homeBts.map((b, i) => `<tr><td>${i+1}</td><td><b>${b.name}</b></td><td>${b.freq}</td><td>${b.guide}</td><td><button class="btn b-red" onclick="delHomeBt(${b.id})">Xóa</button></td></tr>`).join('');
+  }
+
+  function syncCustomPrint() {
+    document.getElementById('pr-id').innerText = document.getElementById('pId').value || '---';
+    document.getElementById('pr-disab').innerText = document.getElementById('pDisab').value;
+    document.getElementById('pr-name').innerText = document.getElementById('pName').value || '---';
+    document.getElementById('pr-agesex').innerText = document.getElementById('pAgeSex').value || '---';
+    document.getElementById('pr-addr').innerText = document.getElementById('pAddr').value || '---';
+    document.getElementById('pr-diag').innerText = document.getElementById('pDiag').value || '---';
+    document.getElementById('pr-clin').innerText = document.getElementById('clinNote').value || '---';
+    document.getElementById('pr-gr-name').innerText = document.getElementById('grName').value || '---';
+    document.getElementById('pr-gr-item').innerText = document.getElementById('grItem').value;
+    document.getElementById('pr-gr-money').innerText = Number(document.getElementById('grMoney').value||0).toLocaleString('vi-VN');
+    document.getElementById('pr-gr-status').innerText = document.getElementById('grStatus').value;
+    document.getElementById('pr-gr-note').innerText = document.getElementById('grNote').value || '---';
+    document.getElementById('pr-bt-body').innerHTML = homeBts.map((b, i) => `<tr><td>${i+1}</td><td><b>${b.name}</b></td><td>${b.freq}</td><td>${b.guide}</td></tr>`).join('') || '<tr><td colspan="4">Chưa có bài tập tại nhà</td></tr>';
+    document.getElementById('pr-sec-gantt').style.display = document.getElementById('chk-gantt').checked ? 'block' : 'none';
+  }
+
+  function setPrintType(t) {
+    document.getElementById('pr-sec-bn').style.display = t === 'bt' ? 'none' : 'block';
+    document.getElementById('pr-sec-bt').style.display = t === 'so' ? 'none' : 'block';
+    document.getElementById('pr-title').innerText = t === 'bt' ? 'PHIẾU HƯỚNG DẪN BÀI TẬP PHCN TẠI NHÀ' : (t === 'so' ? 'HỒ SƠ THEO DÕI PHỤC HỒI CHỨC NĂNG' : 'HỒ SƠ THEO DÕI PHCN & PHIẾU BÀI TẬP TẠI NHÀ');
+  }
+
+  function exportFilteredExcel() {
+    if (typeof XLSX === 'undefined') return alert('Thư viện Excel đang tải, vui lòng thử lại sau 2 giây!');
+    saveGanttState();
+    const list = currentFilteredList.length ? currentFilteredList : (db912.records || []);
+    if (!list.length) return alert('Danh sách lọc đang trống!');
+    const fW = document.getElementById('flt-week').value, fM = document.getElementById('flt-month').value, fD = document.getElementById('flt-date').value;
+    const tag = fD ? `Ngay_${fD}` : (fW ? `Tuan_${fW}` : (fM ? `Thang_${fM}` : 'Tat_Ca'));
+    const rows = [
+      ['BÁO CÁO TỔNG HỢP KẾ HOẠCH GANTT & PHỤC HỒI CHỨC NĂNG 30GSH'],
+      ['Kỳ báo cáo:', tag, 'Tổng số bệnh nhân:', list.length], [],
+      ['STT', 'Mã HS', 'Họ Tên BN', 'Tuổi/NS', 'Giới tính', 'SĐT', 'Chẩn đoán', 'Ngày BĐ', 'Số ngày', 'Dạng KT', 'Chương trình Gantt', 'Hạng mục Gantt', 'Kinh phí (VNĐ)', 'Trạng thái', 'Thủ thuật 30G', 'Bài tập tại nhà']
+    ];
+    list.forEach((r, i) => {
+      const p = (db912.ganttPlans && db912.ganttPlans[r.id]) || {};
+      rows.push([
+        i+1, 'BN-'+(r.code||r.id), r.ten||'', r.tuoi||'', r.gt||'', r.sdt||'', r.cd||'', r.start||'', r.days||14,
+        p.pDisab||'Vận động', p.grName||'', p.grItem||'', Number(p.grMoney||0), p.grStatus||'',
+        p.techs ? p.techs.map(t=>`${t.name}(${t.sessions}l)`).join('; ') : (r.tt||''),
+        p.homeBts ? p.homeBts.map(b=>`${b.name}(${b.freq})`).join('; ') : (r.bt||'')
+      ]);
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Bao_Cao_Gantt_PHCN');
+    XLSX.writeFile(wb, `BaoCao_Gantt_PHCN_${tag}.xlsx`);
+  }
+
+  async function export912Enc() {
+    saveGanttState();
+    const pass = prompt('Đặt mật khẩu mã hóa tệp Sync (.enc) để nhập lại vào 912 PHCN:');
+    if (!pass) return;
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await getKey912(pass, salt);
+    const enc = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(db912)));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ s: [...salt], i: [...iv], c: [...new Uint8Array(enc)] })]));
+    a.download = 'PHCN24_Max_Full_Sync.enc';
+    a.click();
+  }
+
+  document.getElementById('gsUrl').value = localStorage.getItem('phcn_gs_url') || '';
+  document.getElementById('startDate').value = new Date().toISOString().split('T')[0];
+  fillBtLib();
+  applyFilter();
+  renderTechs();
+  renderHomeBts();
+  recalcGantt();
+</script>
+</body>
+</html>
